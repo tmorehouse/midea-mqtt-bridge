@@ -106,7 +106,7 @@ Both entrypoints accept `-c` / `--config` (defaulting to `./midea_bridge.config`
   ```json
   {
     "status": "online",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "discover": "OFF",
     "settings": {
       "poll_interval": 30,

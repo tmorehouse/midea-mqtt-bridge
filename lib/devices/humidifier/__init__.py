@@ -42,7 +42,6 @@ FD_V2_LIGHT_TO_CODE = {
     "yellow": 0x09,
 }
 
-
 def normalize_target_humidity(raw_cmd):
     cleaned = raw_cmd.strip().rstrip("%").strip()
     try:
@@ -51,7 +50,6 @@ def normalize_target_humidity(raw_cmd):
         return None
     clamped = max(20.0, min(80.0, val))
     return int(round(clamped))
-
 
 class HumidifierDeviceHandler(BaseDeviceHandler):
     DEVICE_TYPE = "humidifier"
@@ -151,6 +149,7 @@ class HumidifierDeviceHandler(BaseDeviceHandler):
         cur_temp = attrs.get("current_temperature")
         tank_val = attrs["v2_tank_empty"] == "ON" if "v2_tank_empty" in attrs else bool(attrs.get("tank"))
         fan_str = str(attrs.get("fan_speed") or "off").strip().lower() or "off"
+        cur_mode = str(attrs.get("mode") or "").strip().lower()
         power_on = bool(attrs.get("power"))
         if "v2_operating_state" in attrs:
             op_state = attrs["v2_operating_state"]
@@ -175,7 +174,10 @@ class HumidifierDeviceHandler(BaseDeviceHandler):
         state = self.base_state(unit, attrs)
         state.update({
             "operating_state": op_state,
-            "mode": str(attrs.get("mode") or "").strip().lower(),
+            "mode": cur_mode,
+            "mode_manual": "ON" if cur_mode == "manual" else "OFF",
+            "mode_auto": "ON" if cur_mode == "auto" else "OFF",
+            "mode_sleep": "ON" if cur_mode == "sleep" else "OFF",
             "fan_speed": fan_str,
             "warm": attrs.get("warm", "OFF"),
             "humidity": int(cur_hum) if cur_hum is not None else "",
@@ -207,6 +209,15 @@ class HumidifierDeviceHandler(BaseDeviceHandler):
             self._send_v2_set(dev, mode=mode_val)
             return
         await self._set_attr(dev, "mode", mode_val)
+
+    async def cmd_mode_manual(self, dev, cmd):
+        await self.cmd_mode(dev, "manual")
+
+    async def cmd_mode_auto(self, dev, cmd):
+        await self.cmd_mode(dev, "auto" if cmd.strip().upper() == "ON" else "manual")
+
+    async def cmd_mode_sleep(self, dev, cmd):
+        await self.cmd_mode(dev, "sleep" if cmd.strip().upper() == "ON" else "manual")
 
     async def cmd_fan(self, dev, cmd):
         self._ensure_v2_support(dev)
