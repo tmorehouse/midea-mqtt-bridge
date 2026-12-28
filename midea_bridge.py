@@ -26,6 +26,13 @@ discover_running = False
 main_loop = None
 stop_event = None
 
+MAX_POLL_FAILURES = 3
+RECONNECT_ERRORS = (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError, AttributeError)
+
+
+def utc_now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
 
 async def close_devices(device_map):
     for unit in device_map.values():
@@ -62,7 +69,7 @@ def publish_bridge_info(client, status="online"):
             }
             for u in units.values()
         ],
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp": utc_now_iso(),
     }
     client.publish(f"{topic_prefix}/bridge", json.dumps(bridge_payload), retain=True)
 
@@ -135,6 +142,8 @@ async def load_devices(client=None):
             "cmd_topics": handler.get_cmd_topics(base_topic),
             "last_state": None,
             "last_published_at": 0.0,
+            "fail_count": 0,
+            "is_offline": False,
         }
 
     units = new_units
@@ -165,6 +174,24 @@ async def reconnect_device(unit):
     await dev.connect()
 
 
+def publish_unit_offline(client, unit):
+    if unit.get("is_offline"):
+        return
+    unit["is_offline"] = True
+    unit["last_state"] = None
+    payload = {
+        "unit_id": unit["unit_id"],
+        "appliance_id": unit["appliance_id"],
+        "type": unit["type"],
+        "model": unit["model"],
+        "name": unit["name"],
+        "status": "offline",
+        "timestamp": utc_now_iso(),
+    }
+    client.publish(unit["state_topic"], json.dumps(payload), retain=True)
+    print(f"[Unit {unit['unit_id']} - {unit['name']}] Marked offline after {unit['fail_count']} failed polls.", flush=True)
+
+
 async def publish_unit(client, unit_id, force=False):
     unit = units.get(unit_id)
     if not unit:
@@ -174,22 +201,32 @@ async def publish_unit(client, unit_id, force=False):
             dev = unit["device"]
             try:
                 await dev.refresh_status()
-            except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError, AttributeError):
+            except RECONNECT_ERRORS:
                 try:
                     await reconnect_device(unit)
                     await dev.refresh_status()
                 except Exception:
+                    unit["fail_count"] = unit.get("fail_count", 0) + 1
+                    if unit["fail_count"] >= MAX_POLL_FAILURES:
+                        publish_unit_offline(client, unit)
                     return
+
+            was_offline = unit.get("is_offline", False)
+            unit["fail_count"] = 0
+            unit["is_offline"] = False
+            if was_offline:
+                print(f"[Unit {unit_id} - {unit['name']}] Back online.", flush=True)
 
             state_core = unit["handler"].build_state(unit, dev.attributes)
             if not state_core:
                 return
+            state_core["status"] = "online"
 
             now_mono = time.monotonic()
             hb_due = heartbeat_interval > 0 and (now_mono - unit["last_published_at"]) >= heartbeat_interval
-            if force or hb_due or state_core != unit["last_state"]:
+            if force or was_offline or hb_due or state_core != unit["last_state"]:
                 payload = dict(state_core)
-                payload["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                payload["timestamp"] = utc_now_iso()
                 client.publish(unit["state_topic"], json.dumps(payload), retain=True)
                 unit["last_state"] = state_core
                 unit["last_published_at"] = now_mono
