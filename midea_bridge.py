@@ -153,6 +153,18 @@ async def load_devices(client=None):
         subscribe_units(client)
 
 
+async def reconnect_device(unit):
+    dev = unit["device"]
+    if hasattr(dev, "close"):
+        try:
+            res = dev.close()
+            if asyncio.iscoroutine(res):
+                await res
+        except Exception:
+            pass
+    await dev.connect()
+
+
 async def publish_unit(client, unit_id, force=False):
     unit = units.get(unit_id)
     if not unit:
@@ -162,12 +174,12 @@ async def publish_unit(client, unit_id, force=False):
             dev = unit["device"]
             try:
                 await dev.refresh_status()
-            except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError):
+            except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError, AttributeError):
                 try:
-                    await dev.connect()
+                    await reconnect_device(unit)
                     await dev.refresh_status()
                 except Exception:
-                    pass
+                    return
 
             state_core = unit["handler"].build_state(unit, dev.attributes)
             if not state_core:
@@ -234,16 +246,17 @@ async def handle_command(client, topic, cmd):
                 base_topic = unit["base_topic"]
                 try:
                     await dev.refresh_status()
-                except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError):
+                except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError, AttributeError):
                     try:
-                        await dev.connect()
+                        await reconnect_device(unit)
+                        await dev.refresh_status()
                     except Exception:
                         pass
                 try:
                     await handler.apply_command(dev, topic, base_topic, cmd)
-                except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError):
+                except (asyncio.TimeoutError, SocketException, ConnectionResetError, OSError, AttributeError):
                     try:
-                        await dev.connect()
+                        await reconnect_device(unit)
                         await handler.apply_command(dev, topic, base_topic, cmd)
                     except Exception as e:
                         print(f"[Unit {unit_id} - {unit['name']}] Command error: {type(e).__name__}: {e}", flush=True)
