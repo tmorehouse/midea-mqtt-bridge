@@ -106,7 +106,7 @@ Both entrypoints accept `-c` / `--config` (defaulting to `./midea_bridge.config`
   ```json
   {
     "status": "online",
-    "version": "0.1.8",
+    "version": "0.1.10",
     "discover": "OFF",
     "settings": {
       "poll_interval": 30,
@@ -164,3 +164,4 @@ Add a `.py` file or subpackage into [`lib/devices/`](lib/devices/README.md) usin
 
 ## Disclaimer
 This is an independent, community-developed project and is **not affiliated with, endorsed by, sponsored by, or associated with Midea Group** or any of its subsidiaries or OEM brands (including MrCool, Danby, Frigidaire, Toshiba, Comfee, or Carrier). All product and brand names are trademarks of their respective owners.
+
