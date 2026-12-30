@@ -29,6 +29,7 @@
   "timer": 0,
   "light": "off",
   "disinfect": "OFF",
+  "status": "online",
   "timestamp": "2026-12-11T02:43:37Z"
 }
 ```
@@ -54,6 +55,7 @@
 | `timer` | `0` - `720` (minutes) | Currently read-only auto-off timer remaining minutes (`0` when disabled) |
 | `light` | `none`, `off`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple` | Currently read-only ambient light state/color (`none` on models without light) |
 | `disinfect` | `ON`, `OFF` | UV/disinfection state (on supported models) |
+| `status` | `online`, `offline` | Reachability state of the appliance |
 
 ## Set Commands
 

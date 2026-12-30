@@ -82,12 +82,21 @@ class HumidifierDeviceHandler(BaseDeviceHandler):
                         if v2_mode:
                             status["mode"] = v2_mode
                             extra["mode"] = v2_mode
+
+                    filter_clean = len(body) > 12 and (body[12] & 0x20) != 0
+                    tank_empty = len(body) > 21 and body[21] == 0x24
+
+                    if len(body) > 12:
+                        extra["v2_filter_clean"] = "ON" if filter_clean else "OFF"
+                    if len(body) > 21:
+                        extra["v2_tank_empty"] = "ON" if tank_empty else "OFF"
+
                     if len(body) > 3:
                         power_on = (body[1] & 0x01) > 0
                         fan_raw = body[3] & 0x7F
                         if not power_on:
                             extra["v2_operating_state"] = "off"
-                        elif fan_raw not in (0, 127):
+                        elif not (filter_clean or tank_empty) and fan_raw not in (0, 127):
                             extra["v2_operating_state"] = "humidifying"
                         else:
                             extra["v2_operating_state"] = "idle"
@@ -184,6 +193,7 @@ class HumidifierDeviceHandler(BaseDeviceHandler):
             "target": int(target_hum) if target_hum is not None else "",
             "temperature": round(float(cur_temp), 1) if cur_temp is not None else "",
             "tank_empty": "ON" if tank_val else "OFF",
+            "filter_clean": attrs.get("v2_filter_clean", "OFF"),
             "display": disp_val,
             "sound": sound_val,
             "timer": int(attrs.get("timer", 0)),

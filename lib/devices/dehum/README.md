@@ -23,6 +23,7 @@
   "temperature": 21.5,
   "tank_full": "OFF",
   "filter_clean": "OFF",
+  "status": "online",
   "timestamp": "2026-12-07T09:01:46Z"
 }
 ```
